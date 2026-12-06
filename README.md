@@ -1,0 +1,118 @@
+# ClipVault
+
+English | [简体中文](README.zh-CN.md)
+
+A clipboard vault for Windows, rebuilt on [CUI](https://yappologistic.github.io/CUI/):
+the same idea as the WPF version, written in C99 and drawn by CUI's own renderer.
+The whole app — window, fonts, every control, both languages — is a **432 KB**
+executable with no runtime and no dependencies.
+
+![ClipVault, dark](docs/shot-dark.png)
+
+![ClipVault, light](docs/shot-light.png)
+
+English and Simplified Chinese ship in the binary; the globe in the title bar, the
+setting, or the palette switches between them, and the choice is remembered.
+
+![ClipVault, in Chinese](docs/shot-zh.png)
+
+## What it does
+
+- Watches the Windows clipboard and keeps what you copy: text, links, code, colours,
+  pictures and file lists.
+- Classifies each clip (text / code / link / colour / picture / files) from its content,
+  so the kinds in the sidebar are filters you can trust.
+- Search across everything as you type. Pinned clips float above the rest.
+- Preview pane: full text, syntax-friendly monospace for code, the picture itself,
+  the colour swatch with its shades, the file paths.
+- Copy a clip back with `Enter`. Delete with `Undo` in the toast.
+- Seven accents, light, dark or system theme, CJK fallback so copied Chinese,
+  Japanese and Korean text is readable.
+- English or Simplified Chinese throughout — including relative times such as
+  "4 min ago" / "4 分钟前". First run follows the Windows UI language.
+
+## Keyboard
+
+| Key | Action |
+|---|---|
+| `Ctrl K` | Command palette |
+| `Ctrl F` | Search |
+| `↑` / `↓` | Move through the clips |
+| `Enter` | Copy the selected clip back |
+| `Ctrl P` | Pin or unpin |
+| `Del` | Delete (with undo) |
+| `Ctrl ,` | Settings |
+| `Esc` | Clear the search |
+
+The palette also holds "Switch language"; `ClipVault.exe --lang zh` starts in Chinese
+without touching the saved setting (`--lang en` for English).
+
+## Run it
+
+Windows 10/11 with Visual Studio 2022 (Desktop development with C++) and CMake 3.14+.
+
+```sh
+git clone https://github.com/yappologistic/CUI.git vendor/CUI   # once
+cmake -S . -B build -G "Visual Studio 17 2022" -A x64
+cmake --build build --config Release
+./build/Release/ClipVault.exe
+```
+
+`ClipVault.exe --demo` opens a second vault with sample clips, kept apart from yours.
+`--settings` opens straight on the settings dialog.
+
+Data lives in `%LOCALAPPDATA%\ClipVault`: `clips.db` (the vault) and `settings.ini`.
+The WPF version's `clipvault.db` is left untouched.
+
+## How it is put together
+
+| File | What is in it |
+|---|---|
+| `src/app.c` | The UI: title bar, sidebar, virtualised list, preview pane, settings, palette |
+| `src/clip_store.c` | The vault: record log on disk, de-duplication, the clip cap, classification, formatting |
+| `src/i18n.c` | The two string tables; every visible string, including the printf formats |
+| `src/clip_capture_win32.c` | Clipboard polling, DIB → RGBA thumbnails, the source app, platform paths, the system language |
+| `src/main.c` | Arguments, then `clipvault_run` |
+| `tests/test_store.c` | Store, de-duplication, persistence, cap and clear — no window involved |
+
+A few decisions worth naming:
+
+- **The window loop polls the clipboard sequence number.** Windows bumps a counter on
+  every copy, so the idle app reads one integer four times a second and touches the
+  clipboard only when something actually changed. `cui_request_wakeup` sets the tick.
+- **The list is virtualised.** `cui_virtual_list` builds only the rows on screen, so a vault
+  of 3,000 clips scrolls like a vault of ten.
+- **Same text twice is a touch, not a row.** A clip is de-duplicated by content hash and
+  moves to the top instead of accumulating; the file log is not rewritten for that.
+- **Pictures are kept as 360 px thumbnails**, box-filtered on capture, stored as RGBA in the
+  same record. Copying a 4K screenshot costs about 400 KB, not 30 MB.
+- **The vault is an append-only log**, not SQLite. A record is
+  `length + fixed header + text + source + thumbnail`; deletes, pins and clearing rewrite the
+  file through a temporary one. Search is a case-insensitive scan of the in-memory clips,
+  which stays under a millisecond for a full vault — the price is no FTS index, and no
+  dependency to ship.
+
+The interface follows CUI's design rules: neutral surfaces, hairlines instead of shadows,
+the accent spent on the selected row and the one primary button, 4 pt spacing, one motion
+curve.
+
+## Tests
+
+```sh
+ctest --test-dir build -C Release --output-on-failure
+```
+
+56 checks over the store and the string tables: classification, formatting, de-duplication,
+pinning, the clip cap, delete and undo, pictures with both sizes, clearing with pinned clips
+kept, and the same moment in time rendering in both languages.
+
+`tools/sample-clipboard.py` puts a gradient DIB on the clipboard so picture capture can be
+tried without a screenshot tool.
+
+## Not done yet
+
+- No global hotkey and no tray icon: the window has to be open. Both need a Win32 hook
+  that CUI does not wrap, so they were left for a second pass rather than half-done.
+- Pictures can be previewed but not copied back to the clipboard (that needs a DIB encoder;
+  the thumbnail RGBA is already there).
+- The old WPF vault is not migrated. Same folder, different files.

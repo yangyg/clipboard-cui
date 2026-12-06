@@ -1,0 +1,18 @@
+# build output
+build/
+build-*/
+out/
+
+# the library is fetched, not vendored into the history
+vendor/
+
+# screenshots taken while working (the ones in docs/ are kept)
+/shot*.png
+*.raw
+
+# test scratch
+cv_test/
+store_test_data/
+
+# agent workspace notes, kept local
+.workbuddy/

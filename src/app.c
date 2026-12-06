@@ -914,7 +914,12 @@ static void preview_body(cui_ctx *ui, cv_app *a, cv_item *it) {
             if (res.hovered && a->mouse_edge) {
                 int ci = cv_tv_hit(&a->tv, res.mouse.x - inset, res.mouse.y - inset);
                 double now = cui_time(ui);
-                if (now - a->tv.last_click < 0.45 && abs(ci - a->tv.last_click_at) <= 2) {
+                if ((cui_key_mods(ui) & CUI_MOD_SHIFT) && (a->tv.has_selection || a->tv.anchor != 0)) {
+                    /* shift extends what is already selected instead of starting over */
+                    a->tv.cursor = ci;
+                    a->tv.has_selection = a->tv.cursor != a->tv.anchor;
+                    a->tv.dragging = true;
+                } else if (now - a->tv.last_click < 0.45 && abs(ci - a->tv.last_click_at) <= 2) {
                     int w0, w1;
                     cv_tv_word_at(&a->tv, ci, &w0, &w1);
                     a->tv.anchor = w0;

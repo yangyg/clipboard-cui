@@ -26,8 +26,9 @@ setting, or the palette switches between them, and the choice is remembered.
 - Preview pane: full text, syntax-friendly monospace for code, the picture itself,
   the colour swatch with its shades, the file paths.
 - Copy a clip back with `Enter`. Delete with `Undo` in the toast.
-- The preview's text is selectable: drag over it, double click a word, `Ctrl A`
-  for all of it, then `Ctrl C` copies just what you picked.
+- The preview's text is selectable: drag over it, double click a word, `Shift` click
+  to extend what is already picked, `Ctrl A` for all of it, then `Ctrl C` copies just
+  what you picked.
 - Seven accents, light, dark or system theme, CJK fallback so copied Chinese,
   Japanese and Korean text is readable.
 - English or Simplified Chinese throughout — including relative times such as
@@ -43,6 +44,7 @@ setting, or the palette switches between them, and the choice is remembered.
 | `Enter` | Copy the selected clip back |
 | `Ctrl C` | Copy the selected text (or the whole clip with nothing selected) |
 | `Ctrl A` | Select the whole preview, while the pointer is over it |
+| `Shift` + click | Extend the selection in the preview |
 | `Ctrl P` | Pin or unpin |
 | `Del` | Delete (with undo) |
 | `Ctrl ,` | Settings |

@@ -4,7 +4,8 @@ project(ClipVault LANGUAGES C)
 set(CMAKE_C_STANDARD 99)
 set(CMAKE_C_STANDARD_REQUIRED ON)
 
-# CUI is vendored as a plain subdirectory: no downloads, no dependencies.
+# CUI sits in vendor/ as a plain subdirectory. It is not committed, so clone it
+# there first (see the README); after that the build downloads nothing.
 set(CUI_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
 set(CUI_BUILD_TESTS OFF CACHE BOOL "" FORCE)
 add_subdirectory(vendor/CUI EXCLUDE_FROM_ALL)

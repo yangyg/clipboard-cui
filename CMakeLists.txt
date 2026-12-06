@@ -15,6 +15,7 @@ add_executable(clipvault
     src/app.c
     src/clip_store.c
     src/i18n.c
+    src/text_view.c
     src/clip_capture_win32.c)
 target_include_directories(clipvault PRIVATE src)
 target_link_libraries(clipvault PRIVATE cui::cui)
@@ -30,7 +31,7 @@ set_target_properties(clipvault PROPERTIES OUTPUT_NAME "ClipVault")
 
 # The store has no UI in it, so it is tested on its own: no window, no clipboard.
 enable_testing()
-add_executable(store_test tests/test_store.c src/clip_store.c src/i18n.c)
+add_executable(store_test tests/test_store.c src/clip_store.c src/i18n.c src/text_view.c)
 target_include_directories(store_test PRIVATE src)
 if(MSVC)
     target_compile_options(store_test PRIVATE /utf-8)

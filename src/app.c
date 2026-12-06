@@ -10,6 +10,7 @@
 
 #include "clipvault.h"
 #include "i18n.h"
+#include "text_view.h"
 
 #include <ctype.h>
 #include <math.h>
@@ -76,6 +77,13 @@ typedef struct cv_app {
     bool focus_search;
     bool fonts_loaded;
     bool confirm_keep_pinned;
+
+    /* the open clip's body, laid out so the mouse can select it */
+    cv_text_view tv;
+    cui_ctx *ui;
+    float body_w;      /* the body canvas width of the last frame */
+    bool mouse_edge;   /* the left button went down this frame */
+    bool mouse_down;   /* ... and was down last frame */
 
     char dir[768];
     bool demo;
@@ -337,6 +345,23 @@ static void copy_selected(cui_ctx *ui, cv_app *a) {
     char preview[96];
     cv_single_line(it->text, preview, sizeof preview);
     cui_toast(ui, T->toast_copied, .description = preview, .tone = CUI_TONE_SUCCESS);
+}
+
+/* The part of the open clip the mouse picked, copied on its own. */
+static void copy_view_selection(cui_ctx *ui, cv_app *a) {
+    int bytes = cv_tv_selection_len(&a->tv);
+    if (bytes <= 0) return;
+    char *buf = cui_frame_alloc(ui, (size_t)bytes + 1);
+    if (!buf) return;
+    if (!cv_tv_selection_text(&a->tv, buf, (size_t)bytes + 1)) return;
+
+    int chars = cv_tv_selection_chars(&a->tv);
+    cv_capture_copy(buf);
+    a->cap.skip_once = true;
+    char note[96];
+    snprintf(note, sizeof note, T->toast_selection_copied, chars,
+             cv_unit(chars, T->unit_char_one, T->unit_char_many));
+    cui_toast(ui, note, .tone = CUI_TONE_SUCCESS);
 }
 
 static void delete_selected(cv_app *a) {
@@ -742,6 +767,76 @@ static void preview_colour(cui_ctx *ui, cv_item *it) {
     }
 }
 
+/* --- the body, laid out by hand so the mouse can select it ------------- */
+
+/* Measured with the view's own font, which changes with the clip's kind. */
+static float body_measure(void *user, const char *text, int len) {
+    cv_app *a = user;
+    if (!a->ui) return 0;
+    return cui_measure_text(a->ui, (cui_font)a->tv.font, a->tv.size, text, len).width;
+}
+
+typedef struct cv_body_paint {
+    const cv_text_view *v;
+    cui_font font;
+    float size, line_h, font_box, inset;
+    bool code;
+} cv_body_paint;
+
+static void paint_body(cui_ctx *ui, cui_rect r, void *user) {
+    const cv_body_paint *p = user;
+    const cv_text_view *v = p->v;
+    if (!v->built) return;
+
+    if (p->code)
+        cui_draw_rect_border(ui, r, CUI_CORNERS(10), cui_token_color(ui, CUI_TOKEN_SURFACE_MUTED),
+                             cui_token_color(ui, CUI_TOKEN_BORDER), 1);
+
+    float x0 = r.x + p->inset;
+    float y0 = r.y + p->inset;
+
+    if (v->has_selection && v->anchor != v->cursor) {
+        int a = v->anchor < v->cursor ? v->anchor : v->cursor;
+        int b = v->anchor < v->cursor ? v->cursor : v->anchor;
+        cui_color band = cui_token_color(ui, CUI_TOKEN_ACCENT_SUBTLE);
+        for (int i = 0; i < v->lay.nlines; i++) {
+            const cv_tv_line *ln = &v->lay.lines[i];
+            if (b <= ln->c0 || a >= ln->c1) {
+                /* a break inside the selection still shows where it runs */
+                if (ln->c0 == ln->c1 && a <= ln->c0 && b > ln->c0)
+                    cui_draw_rect(ui, (cui_rect){ x0, y0 + (float)i * v->line_h, 4, v->line_h },
+                                  CUI_CORNERS(1), band);
+                continue;
+            }
+            float xs = a <= ln->c0 ? 0 : cv_tv_x_of(v, i, a);
+            float xe = b >= ln->c1 ? ln->width : cv_tv_x_of(v, i, b);
+            if (xe <= xs) continue;
+            cui_draw_rect(ui, (cui_rect){ x0 + xs, y0 + (float)i * v->line_h, xe - xs, v->line_h },
+                          CUI_CORNERS(2), band);
+        }
+    }
+
+    cui_color ink = cui_token_color(ui, CUI_TOKEN_FOREGROUND);
+    float top = (v->line_h - p->font_box) * 0.5f;
+    for (int i = 0; i < v->lay.nlines; i++) {
+        const cv_tv_line *ln = &v->lay.lines[i];
+        if (ln->c1 <= ln->c0) continue;
+        int start = v->lay.chars[ln->c0], end = v->lay.chars[ln->c1];
+        cui_draw_text(ui, p->font, p->size, (cui_vec2){ x0, y0 + (float)i * v->line_h + top }, ink,
+                      v->lay.disp + start, end - start);
+    }
+}
+
+/* A byte cut can land inside a UTF-8 character; give the layout whole ones. */
+static size_t utf8_prefix(const char *s, size_t len) {
+    size_t i = len;
+    while (i > 0 && ((unsigned char)s[i - 1] & 0xC0) == 0x80) i--;
+    if (i == 0) return len;
+    unsigned char lead = (unsigned char)s[i - 1];
+    size_t need = lead >= 0xF0 ? 4 : lead >= 0xE0 ? 3 : lead >= 0xC0 ? 2 : 1;
+    return (i - 1 + need > len) ? i - 1 : len;
+}
+
 static void preview_body(cui_ctx *ui, cv_app *a, cv_item *it) {
     cui_scroll(ui, .id = "detail", .pad = 16, .gap = 12, .fade_edges = true) {
         if (it->kind == CV_IMAGE) {
@@ -779,18 +874,68 @@ static void preview_body(cui_ctx *ui, cv_app *a, cv_item *it) {
         if (len > PREVIEW_CHARS) {
             trimmed = cui_frame_alloc(ui, PREVIEW_CHARS + 4);
             if (trimmed) {
-                memcpy(trimmed, body, PREVIEW_CHARS);
-                trimmed[PREVIEW_CHARS] = 0;
-                len = PREVIEW_CHARS;
+                size_t cut = utf8_prefix(body, PREVIEW_CHARS);
+                memcpy(trimmed, body, cut);
+                trimmed[cut] = 0;
+                len = cut;
                 body = trimmed;
             }
         }
-        if (it->kind == CV_CODE || it->kind == CV_FILE) {
-            cui_box(ui, .width = CUI_FILL, .bg = CUI_COLOR_SURFACE_MUTED, .border = 1, .radius = 10, .pad = 12) {
-                cui_text(ui, body, .font = CUI_FONT_MONO, .size = 12.5f, .line_height = 1.55f);
+        /* The canvas is as wide as the pane; the width it had last frame is what
+         * the text is wrapped for, so the wrap and the rectangle always agree. */
+        float canvas_w = a->body_w;
+        if (canvas_w < 1) {
+            canvas_w = (cui_viewport_size(ui).x - SIDEBAR_W) * (1.0f - a->split) - 34.0f;
+            if (canvas_w < 120) canvas_w = 120;
+        }
+
+        bool mono = it->kind == CV_CODE || it->kind == CV_FILE;
+        cui_font font = mono ? CUI_FONT_MONO : CUI_FONT_BODY;
+        float size = mono ? 12.5f : cui_theme_get(ui)->text_body;
+        float line_h = size * (mono ? 1.55f : 1.62f);
+        float inset = mono ? 13.0f : 0.0f; /* the code box keeps its padding */
+        float text_w = canvas_w - inset * 2;
+        if (text_w < 40) text_w = 40;
+
+        if (a->tv.item != it->id) cv_tv_clear_selection(&a->tv);
+        cv_tv_layout_for(&a->tv, it->id, body, len, text_w, (int)font, size, line_h, a, body_measure);
+
+        cui_text_metrics fm = cui_measure_text(ui, font, size, "Hg", 2);
+        cv_body_paint paint = { &a->tv, font, size, line_h, fm.ascent + fm.descent, inset, mono };
+        cui_canvas_result res = cui_canvas(ui, "body", CUI_FILL, CUI_PX(cv_tv_height(&a->tv) + inset * 2),
+                                           paint_body, &paint, sizeof paint);
+        if (res.rect.w > 1) a->body_w = res.rect.w;
+
+        /* drag to select, double click for a word */
+        a->tv.hovered = res.hovered;
+        bool down = cui_mouse_down(ui, CUI_MOUSE_LEFT);
+        if (a->tv.dragging || (res.hovered && a->mouse_edge)) cui_set_cursor(ui, CUI_CURSOR_TEXT);
+        if (a->tv.built && res.rect.w > 1) {
+            if (res.hovered && a->mouse_edge) {
+                int ci = cv_tv_hit(&a->tv, res.mouse.x - inset, res.mouse.y - inset);
+                double now = cui_time(ui);
+                if (now - a->tv.last_click < 0.45 && abs(ci - a->tv.last_click_at) <= 2) {
+                    int w0, w1;
+                    cv_tv_word_at(&a->tv, ci, &w0, &w1);
+                    a->tv.anchor = w0;
+                    a->tv.cursor = w1;
+                    a->tv.has_selection = w1 > w0;
+                    a->tv.dragging = false;
+                } else {
+                    a->tv.anchor = a->tv.cursor = ci;
+                    a->tv.has_selection = false;
+                    a->tv.dragging = true;
+                }
+                a->tv.last_click = now;
+                a->tv.last_click_at = ci;
+            } else if (a->tv.dragging) {
+                if (down) {
+                    a->tv.cursor = cv_tv_hit(&a->tv, res.mouse.x - inset, res.mouse.y - inset);
+                    a->tv.has_selection = a->tv.cursor != a->tv.anchor;
+                } else {
+                    a->tv.dragging = false;
+                }
             }
-        } else {
-            cui_text(ui, body, .line_height = 1.62f);
         }
         if (it->text_len > PREVIEW_CHARS)
             cui_textf(ui, T->fmt_trimmed, PREVIEW_CHARS, (int)it->text_len);
@@ -963,6 +1108,17 @@ static void handle_keys(cui_ctx *ui, cv_app *a) {
     if (cui_shortcut(ui, CUI_MOD_PRIMARY, CUI_KEY_COMMA)) a->settings_open = true;
     if (typing) return;
 
+    /* a selection in the preview takes the usual editing keys */
+    if (cui_shortcut(ui, CUI_MOD_PRIMARY, CUI_KEY_C)) {
+        if (a->tv.has_selection) copy_view_selection(ui, a);
+        else copy_selected(ui, a);
+    }
+    if (a->tv.hovered && cui_shortcut(ui, CUI_MOD_PRIMARY, CUI_KEY_A)) cv_tv_select_all(&a->tv);
+    if (cui_key_pressed(ui, CUI_KEY_ESCAPE) && a->tv.has_selection) {
+        cv_tv_clear_selection(&a->tv);
+        return;
+    }
+
     if (cui_shortcut(ui, CUI_MOD_PRIMARY, CUI_KEY_P)) toggle_pin(a);
     if (cui_key_pressed(ui, CUI_KEY_DOWN)) select_step(a, 1);
     if (cui_key_pressed(ui, CUI_KEY_UP)) select_step(a, -1);
@@ -1024,6 +1180,11 @@ static void command_palette(cui_ctx *ui, cv_app *a) {
 
 void cv_app_frame(cui_ctx *ui, void *user) {
     cv_app *a = user;
+    a->ui = ui;
+    bool down = cui_mouse_down(ui, CUI_MOUSE_LEFT);
+    a->mouse_edge = down && !a->mouse_down;
+    a->mouse_down = down;
+    a->tv.hovered = false; /* the preview sets it again when it draws the body */
     load_fonts(ui, a);
 
     /* When the newest clip is the open one, a fresh copy takes its place:
@@ -1117,6 +1278,7 @@ void cv_app_frame(cui_ctx *ui, void *user) {
 
 void cv_app_init(cv_app *a, const clipvault_options *opts) {
     memset(a, 0, sizeof *a);
+    cv_tv_init(&a->tv);
     a->demo = opts->demo;
     snprintf(a->dir, sizeof a->dir, "%s", cv_data_dir(opts->demo));
     settings_load(a);
@@ -1134,6 +1296,7 @@ void cv_app_init(cv_app *a, const clipvault_options *opts) {
     a->selected = -1;
     a->reveal = -1;
     a->view = V_ALL;
+
 
     if (opts->seed && a->store.count == 0) {
         struct {
@@ -1184,6 +1347,7 @@ void cv_app_shutdown(cv_app *a) {
     cv_store_save(&a->store);
     if (a->undo_valid) cv_item_free(&a->undo_item);
     cv_store_close(&a->store);
+    cv_tv_free(&a->tv);
     free(a->order);
     a->order = NULL;
 }

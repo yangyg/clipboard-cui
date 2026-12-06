@@ -67,6 +67,7 @@ typedef struct cv_i18n {
     const char *toast_copied, *toast_picture_blocked, *toast_deleted, *toast_history_cleared,
         *toast_clip_restored, *toast_capture_resumed, *toast_capture_paused,
         *toast_capture_paused_desc;
+    const char *toast_selection_copied; /* "%d %s": the characters selected */
 
     /* settings */
     const char *settings_title, *settings_desc; /* one %s: the version */

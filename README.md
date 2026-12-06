@@ -26,6 +26,8 @@ setting, or the palette switches between them, and the choice is remembered.
 - Preview pane: full text, syntax-friendly monospace for code, the picture itself,
   the colour swatch with its shades, the file paths.
 - Copy a clip back with `Enter`. Delete with `Undo` in the toast.
+- The preview's text is selectable: drag over it, double click a word, `Ctrl A`
+  for all of it, then `Ctrl C` copies just what you picked.
 - Seven accents, light, dark or system theme, CJK fallback so copied Chinese,
   Japanese and Korean text is readable.
 - English or Simplified Chinese throughout — including relative times such as
@@ -39,10 +41,12 @@ setting, or the palette switches between them, and the choice is remembered.
 | `Ctrl F` | Search |
 | `↑` / `↓` | Move through the clips |
 | `Enter` | Copy the selected clip back |
+| `Ctrl C` | Copy the selected text (or the whole clip with nothing selected) |
+| `Ctrl A` | Select the whole preview, while the pointer is over it |
 | `Ctrl P` | Pin or unpin |
 | `Del` | Delete (with undo) |
 | `Ctrl ,` | Settings |
-| `Esc` | Clear the search |
+| `Esc` | Clear the selection, then the search |
 
 The palette also holds "Switch language"; `ClipVault.exe --lang zh` starts in Chinese
 without touching the saved setting (`--lang en` for English).
@@ -71,6 +75,7 @@ The WPF version's `clipvault.db` is left untouched.
 | `src/app.c` | The UI: title bar, sidebar, virtualised list, preview pane, settings, palette |
 | `src/clip_store.c` | The vault: record log on disk, de-duplication, the clip cap, classification, formatting |
 | `src/i18n.c` | The two string tables; every visible string, including the printf formats |
+| `src/text_view.c` | The preview's text layout: wrapping, character hit testing, selection |
 | `src/clip_capture_win32.c` | Clipboard polling, DIB → RGBA thumbnails, the source app, platform paths, the system language |
 | `src/main.c` | Arguments, then `clipvault_run` |
 | `tests/test_store.c` | Store, de-duplication, persistence, cap and clear — no window involved |
@@ -80,6 +85,10 @@ A few decisions worth naming:
 - **The window loop polls the clipboard sequence number.** Windows bumps a counter on
   every copy, so the idle app reads one integer four times a second and touches the
   clipboard only when something actually changed. `cui_request_wakeup` sets the tick.
+- **The preview lays its own text out.** CUI draws text but cannot select it, so
+  `text_view.c` wraps the body into display lines, turns a point into a character
+  and a range back into rectangles; the pane paints it on a canvas. Tabs show as four
+  spaces and CRLF as one break, while the copy keeps the original bytes.
 - **The list is virtualised.** `cui_virtual_list` builds only the rows on screen, so a vault
   of 3,000 clips scrolls like a vault of ten.
 - **Same text twice is a touch, not a row.** A clip is de-duplicated by content hash and
@@ -102,9 +111,10 @@ curve.
 ctest --test-dir build -C Release --output-on-failure
 ```
 
-56 checks over the store and the string tables: classification, formatting, de-duplication,
-pinning, the clip cap, delete and undo, pictures with both sizes, clearing with pinned clips
-kept, and the same moment in time rendering in both languages.
+86 checks over the store, the string tables and the preview's text layout: classification,
+formatting, de-duplication, pinning, the clip cap, delete and undo, pictures with both sizes,
+clearing with pinned clips kept, the same moment in time rendering in both languages, and
+where a line wraps, which character a point lands on, and what a selection copies.
 
 `tools/sample-clipboard.py` puts a gradient DIB on the clipboard so picture capture can be
 tried without a screenshot tool.

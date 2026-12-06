@@ -2,6 +2,7 @@
  * Build and run with ctest, or straight from the build folder. */
 #include "clipvault.h"
 #include "i18n.h"
+#include "text_view.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -174,11 +175,118 @@ static void test_store(void) {
     cv_store_close(&s);
 }
 
+/* --- the preview's text layout ---------------------------------------- */
+
+/* ten points a byte, so a wrap point is easy to read off the numbers */
+static float fake_measure(void *user, const char *text, int len) {
+    (void)user;
+    (void)text;
+    return (float)len * 10.0f;
+}
+
+static void line_text(const cv_text_view *v, int i, char *out, size_t cap) {
+    int a = v->lay.chars[v->lay.lines[i].c0];
+    int b = v->lay.chars[v->lay.lines[i].c1];
+    size_t n = (size_t)(b - a);
+    if (n >= cap) n = cap - 1;
+    memcpy(out, v->lay.disp + a, n);
+    out[n] = 0;
+}
+
+static void build(cv_text_view *v, const char *text, float width) {
+    cv_tv_init(v);
+    cv_tv_layout_for(v, 7, text, strlen(text), width, 0, 13.0f, 21.0f, NULL, fake_measure);
+}
+
+static void test_text_view(void) {
+    cv_text_view v;
+    char buf[128];
+
+    /* words break at spaces, and the space itself is dropped, not moved */
+    build(&v, "one two three", 70.0f);
+    CHECK(v.lay.nlines == 2);
+    line_text(&v, 0, buf, sizeof buf);
+    CHECK(strcmp(buf, "one two") == 0);
+    line_text(&v, 1, buf, sizeof buf);
+    CHECK(strcmp(buf, "three") == 0);
+
+    /* a break that lands in the middle of a word backs up to the space */
+    build(&v, "one two three", 60.0f);
+    CHECK(v.lay.nlines == 3);
+    line_text(&v, 0, buf, sizeof buf);
+    CHECK(strcmp(buf, "one") == 0);
+
+    /* a word wider than the view is broken between characters */
+    build(&v, "abcdefghij", 30.0f);
+    CHECK(v.lay.nlines == 4);
+    line_text(&v, 0, buf, sizeof buf);
+    CHECK(strcmp(buf, "abc") == 0);
+
+    /* newlines, including the empty line between two of them */
+    build(&v, "a\n\nb", 200.0f);
+    CHECK(v.lay.nlines == 3);
+    line_text(&v, 1, buf, sizeof buf);
+    CHECK(buf[0] == 0);
+
+    /* a tab is four spaces on screen but one tab byte in the clipboard */
+    build(&v, "a\tb", 200.0f);
+    CHECK(strcmp(v.lay.disp, "a    b") == 0);
+    CHECK(v.lay.nchars == 6);
+    cv_tv_select_all(&v);
+    CHECK(cv_tv_selection_text(&v, buf, sizeof buf) == 3);
+    CHECK(strcmp(buf, "a\tb") == 0);
+
+    /* CRLF is one break, and copying keeps the CRLF as it was */
+    build(&v, "a\r\nb", 200.0f);
+    CHECK(v.lay.nlines == 2);
+    CHECK(strchr(v.lay.disp, '\r') == NULL);
+    cv_tv_select_all(&v);
+    CHECK(cv_tv_selection_text(&v, buf, sizeof buf) == 4);
+    CHECK(strcmp(buf, "a\r\nb") == 0);
+
+    /* a point picks the nearer character boundary on its line */
+    build(&v, "abcdef", 200.0f);
+    CHECK(cv_tv_hit(&v, -5.0f, 0) == 0);
+    CHECK(cv_tv_hit(&v, 4.0f, 0) == 0);
+    CHECK(cv_tv_hit(&v, 6.0f, 0) == 1);
+    CHECK(cv_tv_hit(&v, 500.0f, 0) == 6);
+    CHECK(cv_tv_hit(&v, 15.0f, 1000.0f) == 2); /* past the last line, nearest boundary */
+    CHECK(cv_tv_x_of(&v, 0, 3) == 30.0f);
+
+    /* a double click takes the word it landed in */
+    build(&v, "hello world", 200.0f);
+    int w0 = -1, w1 = -1;
+    cv_tv_word_at(&v, 8, &w0, &w1);
+    CHECK(w0 == 6 && w1 == 11);
+    cv_tv_word_at(&v, 2, &w0, &w1);
+    CHECK(w0 == 0 && w1 == 5);
+
+    /* a CJK character is one character, whatever bytes it takes */
+    build(&v, "\xe4\xb8\xad\xe6\x96\x87", 200.0f);
+    CHECK(v.lay.nchars == 2);
+    v.anchor = 1;
+    v.cursor = 2;
+    v.has_selection = true;
+    CHECK(cv_tv_selection_chars(&v) == 1);
+    CHECK(cv_tv_selection_text(&v, buf, sizeof buf) == 3);
+    CHECK(strcmp(buf, "\xe6\x96\x87") == 0);
+
+    /* a selection that only covers part of a tab keeps the tab out */
+    build(&v, "a\tb", 200.0f);
+    v.anchor = 1;
+    v.cursor = 2;
+    v.has_selection = true;
+    CHECK(cv_tv_selection_text(&v, buf, sizeof buf) == 0);
+
+    cv_tv_free(&v);
+}
+
 int main(void) {
     printf("ClipVault store tests\n");
     test_classify();
     test_format();
     test_store();
+    test_text_view();
     printf("%d checks, %d failed\n", checks, failures);
     return failures ? 1 : 0;
 }

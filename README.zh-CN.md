@@ -4,7 +4,7 @@
 
 一个 Windows 剪贴板保管箱，用 [CUI](https://yappologistic.github.io/CUI/) 重写：
 想法和原来的 WPF 版一样，代码换成 C99，界面由 CUI 自带的渲染器绘制。
-整个程序——窗口、字体、每一个控件、两套语言——是一个 **432 KB** 的可执行文件，
+整个程序——窗口、字体、每一个控件、两套语言——是一个 **430 KB** 的可执行文件，
 零运行时、零依赖。
 
 ![ClipVault，深色](docs/shot-dark.png)

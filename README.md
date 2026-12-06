@@ -4,7 +4,7 @@ English | [简体中文](README.zh-CN.md)
 
 A clipboard vault for Windows, rebuilt on [CUI](https://yappologistic.github.io/CUI/):
 the same idea as the WPF version, written in C99 and drawn by CUI's own renderer.
-The whole app — window, fonts, every control, both languages — is a **432 KB**
+The whole app — window, fonts, every control, both languages — is a **430 KB**
 executable with no runtime and no dependencies.
 
 ![ClipVault, dark](docs/shot-dark.png)

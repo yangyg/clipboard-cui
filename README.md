@@ -59,6 +59,18 @@ without touching the saved setting (`--lang en` for English).
 Windows 10/11 with Visual Studio 2022 (Desktop development with C++) and CMake 3.14+.
 
 ```sh
+build.bat                 # fetch CUI if it is missing, configure, build, test
+build.bat Debug           # the same in the Debug configuration
+build.bat /clean /run     # from an empty build\ , then start the app
+```
+
+`build.bat` runs the four commands below and stops at the first failure. It keeps
+`build\` for a fast rebuild, tells MSBuild not to inherit a POSIX shell's proxy
+variables (that alone makes it die with MSB6001), and points at the right `.exe`
+when it is done. Set `CUI_REPO` to fetch CUI from a mirror or a fork instead of
+GitHub. Without a script, by hand:
+
+```sh
 git clone https://github.com/yappologistic/CUI.git vendor/CUI   # once
 cmake -S . -B build -G "Visual Studio 17 2022" -A x64
 cmake --build build --config Release
@@ -82,6 +94,7 @@ The WPF version's `clipvault.db` is left untouched.
 | `src/clip_capture_win32.c` | Clipboard polling, DIB → RGBA thumbnails, the source app, platform paths, the system language |
 | `src/main.c` | Arguments, then `clipvault_run` |
 | `tests/test_store.c` | Store, de-duplication, persistence, cap and clear — no window involved |
+| `build.bat` | Windows build: fetch CUI, configure, compile, test, optionally launch |
 
 A few decisions worth naming:
 

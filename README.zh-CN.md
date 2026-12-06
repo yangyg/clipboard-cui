@@ -56,6 +56,17 @@
 需要 Windows 10/11、Visual Studio 2022（含「使用 C++ 的桌面开发」）和 CMake 3.14+。
 
 ```sh
+build.bat                 # 缺 CUI 就拉下来，然后配置、编译、跑测试
+build.bat Debug           # 同上，Debug 配置
+build.bat /clean /run     # 清空 build\ 重新来一遍，编译完直接启动
+```
+
+脚本做的就是下面这四行，任何一步失败就停下：它会保留 `build\` 以便增量编译，
+会拦掉 POSIX 终端带进来的大小写重复代理变量（不拦 MSBuild 会直接以 MSB6001 崩掉），
+最后告诉你 `.exe` 在哪儿。想从镜像或自己的 fork 拉 CUI，设一下 `CUI_REPO`。
+不写脚本的话，照旧手动来：
+
+```sh
 git clone https://github.com/yappologistic/CUI.git vendor/CUI   # 只需一次
 cmake -S . -B build -G "Visual Studio 17 2022" -A x64
 cmake --build build --config Release
@@ -79,6 +90,7 @@ cmake --build build --config Release
 | `src/clip_capture_win32.c` | 剪贴板轮询、DIB → RGBA 缩略图、来源应用、平台路径、系统语言 |
 | `src/main.c` | 解析参数，然后调 `clipvault_run` |
 | `tests/test_store.c` | 存储、去重、持久化、上限、清空——不涉及窗口 |
+| `build.bat` | Windows 上的构建：拉 CUI、配置、编译、测试，可选直接启动 |
 
 几处值得说明的取舍：
 

@@ -1,0 +1,3 @@
+# the build script is run by cmd.exe, which wants CRLF even when the file is
+# written on a machine that checks out with LF
+*.bat text eol=crlf

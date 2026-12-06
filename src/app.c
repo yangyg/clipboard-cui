@@ -75,7 +75,9 @@ typedef struct cv_app {
 
     int reveal; /* row index in order to bring into view, -1 for none */
     bool focus_search;
-    bool fonts_loaded;
+    int cjk_state;         /* 0 not loaded, 1 loaded, -1 no system face found */
+    int cjk_scanned;       /* store count the scan below last looked at */
+    bool cjk_in_store;     /* ... and whether it found a CJK character */
     bool confirm_keep_pinned;
 
     /* the open clip's body, laid out so the mouse can select it */
@@ -1085,11 +1087,13 @@ static void settings_dialog(cui_ctx *ui, cv_app *a) {
 
 /* --- frame ------------------------------------------------------------ */
 
-static void load_fonts(cui_ctx *ui, cv_app *a) {
-    if (a->fonts_loaded) return;
-    a->fonts_loaded = true;
-    /* CJK has no glyphs in the bundled fonts; a system face covers it so
-     * copied Chinese, Japanese and Korean text is readable. */
+/* The bundled faces have no CJK glyphs; a system face covers them so copied
+ * Chinese, Japanese and Korean text is readable. It is 16 MB read into memory,
+ * so it waits until there is actually something to draw with it: a Chinese
+ * interface, or a clip in one of those scripts. Most vaults never ask. */
+static void load_cjk_font(cui_ctx *ui, cv_app *a) {
+    if (a->cjk_state) return;
+    a->cjk_state = -1; /* tried; a missing face must not be looked for every frame */
     static const char *candidates[] = {
         "C:\\Windows\\Fonts\\Deng.ttf", "C:\\Windows\\Fonts\\simhei.ttf", "C:\\Windows\\Fonts\\msyh.ttc",
         "C:\\Windows\\Fonts\\simsun.ttc",
@@ -1101,8 +1105,28 @@ static void load_fonts(cui_ctx *ui, cv_app *a) {
         cui_font_add_fallback(ui, CUI_FONT_MEDIUM, f);
         cui_font_add_fallback(ui, CUI_FONT_MONO, f);
         cui_font_add_fallback(ui, CUI_FONT_DISPLAY, f);
-        break;
+        a->cjk_state = 1;
+        return;
     }
+}
+
+/* Cheap to call every frame: it only walks the vault when the vault changed,
+ * and the search box holds at most a line of typing. */
+static void ensure_cjk_font(cui_ctx *ui, cv_app *a) {
+    if (a->cjk_state) return;
+    bool need = a->lang == CV_LANG_ZH;
+    if (!need && a->store.count != a->cjk_scanned) {
+        a->cjk_scanned = a->store.count;
+        a->cjk_in_store = false;
+        for (int i = 0; i < a->store.count && !a->cjk_in_store; i++) {
+            const cv_item *it = &a->store.items[i];
+            a->cjk_in_store = cv_text_has_cjk(it->text, it->text_len) ||
+                              (it->source && cv_text_has_cjk(it->source, (uint32_t)strlen(it->source)));
+        }
+    }
+    if (!need && a->cjk_in_store) need = true;
+    if (!need && a->query[0] && cv_text_has_cjk(a->query, (uint32_t)strlen(a->query))) need = true;
+    if (need) load_cjk_font(ui, a);
 }
 
 static void handle_keys(cui_ctx *ui, cv_app *a) {
@@ -1190,7 +1214,7 @@ void cv_app_frame(cui_ctx *ui, void *user) {
     a->mouse_edge = down && !a->mouse_down;
     a->mouse_down = down;
     a->tv.hovered = false; /* the preview sets it again when it draws the body */
-    load_fonts(ui, a);
+    ensure_cjk_font(ui, a);
 
     /* When the newest clip is the open one, a fresh copy takes its place:
      * what you just copied is what you are looking at. */
@@ -1374,6 +1398,14 @@ int clipvault_run(const clipvault_options *opts) {
     if (app.theme_mode == 1) desc.theme = CUI_THEME_DARK;
     else if (app.theme_mode == 0) desc.theme = CUI_THEME_LIGHT;
     else desc.follow_system_theme = true;
+
+    /* Draw with the CPU. The OpenGL path drags in the vendor's driver and its
+     * shader compiler — on this machine that is ~30 MB more private memory and
+     * ~85 MB more working set, which is a lot for a window that mostly sits
+     * still. Only what changed is redrawn, so it keeps up either way.
+     * CLIPVAULT_RENDERER=opengl puts the GPU path back. */
+    const char *renderer = getenv("CLIPVAULT_RENDERER");
+    desc.renderer = renderer && !strcmp(renderer, "opengl") ? CUI_RENDERER_OPENGL : CUI_RENDERER_SOFTWARE;
 
     int rc = cui_app_run(&desc, cv_app_frame, &app);
     cv_app_shutdown(&app);

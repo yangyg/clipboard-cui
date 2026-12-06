@@ -4,8 +4,9 @@ English | [简体中文](README.zh-CN.md)
 
 A clipboard vault for Windows, rebuilt on [CUI](https://yappologistic.github.io/CUI/):
 the same idea as the WPF version, written in C99 and drawn by CUI's own renderer.
-The whole app — window, fonts, every control, both languages — is a **430 KB**
-executable with no runtime and no dependencies.
+The whole app — window, fonts, every control, both languages — is a **438 KB**
+executable with no runtime and no dependencies. It draws on the CPU and settles
+around **20 MB** of private memory, 32 MB of working set.
 
 ![ClipVault, dark](docs/shot-dark.png)
 
@@ -102,6 +103,15 @@ A few decisions worth naming:
   file through a temporary one. Search is a case-insensitive scan of the in-memory clips,
   which stays under a millisecond for a full vault — the price is no FTS index, and no
   dependency to ship.
+- **It draws with the CPU, on purpose.** The OpenGL path pulls the graphics vendor's driver
+  and shader compiler into the process — 30 MB more private memory and 85 MB more working
+  set on the machine this was written on — for a window that mostly sits still. CUI's
+  software renderer redraws only what changed, so it keeps up, and resizing the window
+  gives memory back instead of keeping a buffer per size. `CLIPVAULT_RENDERER=opengl`
+  puts the GPU path back.
+- **The 16 MB CJK font is read only when something needs it**: a Chinese interface, or a
+  clip that actually holds CJK, kana or Hangul. `cv_text_has_cjk` answers that from the
+  bytes, and an English vault of ASCII clips never opens the file.
 
 The interface follows CUI's design rules: neutral surfaces, hairlines instead of shadows,
 the accent spent on the selected row and the one primary button, 4 pt spacing, one motion
@@ -113,10 +123,11 @@ curve.
 ctest --test-dir build -C Release --output-on-failure
 ```
 
-86 checks over the store, the string tables and the preview's text layout: classification,
+98 checks over the store, the string tables and the preview's text layout: classification,
 formatting, de-duplication, pinning, the clip cap, delete and undo, pictures with both sizes,
-clearing with pinned clips kept, the same moment in time rendering in both languages, and
-where a line wraps, which character a point lands on, and what a selection copies.
+clearing with pinned clips kept, the same moment in time rendering in both languages,
+where a line wraps, which character a point lands on, what a selection copies, and which
+bytes make the CJK font worth loading.
 
 `tools/sample-clipboard.py` puts a gradient DIB on the clipboard so picture capture can be
 tried without a screenshot tool.

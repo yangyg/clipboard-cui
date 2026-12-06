@@ -281,12 +281,29 @@ static void test_text_view(void) {
     cv_tv_free(&v);
 }
 
+static void test_cjk() {
+    /* the trigger for loading the 16 MB system font */
+    CHECK(cv_text_has_cjk("把剪贴板变成第二个大脑", (uint32_t)strlen("把剪贴板变成第二个大脑")));
+    CHECK(cv_text_has_cjk("plain ascii only", (uint32_t)strlen("plain ascii only")) == false);
+    CHECK(cv_text_has_cjk("", 0) == false);
+    CHECK(cv_text_has_cjk(NULL, 5) == false);
+    CHECK(cv_text_has_cjk("caf\xc3\xa9 na\xc3\xafve", (uint32_t)strlen("caf\xc3\xa9 na\xc3\xafve")) == false);
+    CHECK(cv_text_has_cjk("\xe3\x81\x82", 3));              /* hiragana */
+    CHECK(cv_text_has_cjk("\xea\xb0\x80", 3));              /* Hangul */
+    CHECK(cv_text_has_cjk("\xef\xbc\x81", 3));              /* fullwidth ! */
+    CHECK(cv_text_has_cjk("\xf0\x9f\x93\x8b clip", (uint32_t)strlen("\xf0\x9f\x93\x8b clip")) == false);
+    CHECK(cv_text_has_cjk("ok \xe4\xb8\xad", 6));           /* one CJK char is enough */
+    CHECK(cv_text_has_cjk("\xe4\xb8", 2) == false);         /* truncated sequence is skipped */
+    CHECK(cv_text_has_cjk("bad \xff\xfe \xe4\xb8\xad", (uint32_t)strlen("bad \xff\xfe \xe4\xb8\xad")));
+}
+
 int main(void) {
     printf("ClipVault store tests\n");
     test_classify();
     test_format();
     test_store();
     test_text_view();
+    test_cjk();
     printf("%d checks, %d failed\n", checks, failures);
     return failures ? 1 : 0;
 }

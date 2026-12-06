@@ -623,3 +623,32 @@ int cv_count_words(const char *text, uint32_t len) {
     }
     return words;
 }
+
+/* The bundled faces cover Latin, Greek and Cyrillic. Everything above U+2E80 is
+ * someone else's script: CJK, kana, Hangul, fullwidth punctuation. Malformed
+ * bytes are skipped one at a time rather than rejected, so a damaged clip still
+ * gets a fair answer for the rest of its text. */
+bool cv_text_has_cjk(const char *text, uint32_t len) {
+    if (!text) return false;
+    uint32_t i = 0;
+    while (i < len) {
+        unsigned char c = (unsigned char)text[i];
+        uint32_t cp, extra;
+        if (c < 0x80) { i++; continue; }
+        else if ((c & 0xE0) == 0xC0) { cp = c & 0x1F; extra = 1; }
+        else if ((c & 0xF0) == 0xE0) { cp = c & 0x0F; extra = 2; }
+        else if ((c & 0xF8) == 0xF0) { cp = c & 0x07; extra = 3; }
+        else { i++; continue; }
+        if (i + extra >= len) return false;
+        bool ok = true;
+        for (uint32_t k = 1; k <= extra; k++) {
+            unsigned char cc = (unsigned char)text[i + k];
+            if ((cc & 0xC0) != 0x80) { ok = false; break; }
+            cp = (cp << 6) | (cc & 0x3F);
+        }
+        if (ok && (cp >= 0x2E80 && cp <= 0xD7AF)) return true;   /* CJK, kana, Hangul */
+        if (ok && ((cp >= 0xF900 && cp <= 0xFAFF) || (cp >= 0xFF00 && cp <= 0xFFEF))) return true;
+        i += ok ? extra + 1 : 1;
+    }
+    return false;
+}

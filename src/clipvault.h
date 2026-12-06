@@ -94,6 +94,10 @@ void cv_format_size(uint64_t bytes, char *out, size_t cap);
 void cv_single_line(const char *text, char *out, size_t cap); /* first line, spaces collapsed */
 int cv_line_count(const char *text, uint32_t len);
 int cv_count_words(const char *text, uint32_t len);
+/* true when the text holds a character the bundled Latin fonts cannot draw
+ * (CJK, kana, Hangul, fullwidth forms) — that is when the system font is worth
+ * loading. Stops at the first one, so a whole vault can be checked cheaply. */
+bool cv_text_has_cjk(const char *text, uint32_t len);
 
 /* --- capture (Windows) ---------------------------------------------- */
 

@@ -4,7 +4,7 @@ English | [简体中文](README.zh-CN.md)
 
 A clipboard vault for Windows, rebuilt on [CUI](https://yappologistic.github.io/CUI/):
 the same idea as the WPF version, written in C99 and drawn by CUI's own renderer.
-The whole app — window, fonts, every control, both languages — is a **438 KB**
+The whole app — window, fonts, icon, every control, both languages — is a **480 KB**
 executable with no runtime and no dependencies. It draws on the CPU and settles
 around **20 MB** of private memory, 32 MB of working set.
 
@@ -95,6 +95,7 @@ The WPF version's `clipvault.db` is left untouched.
 | `src/main.c` | Arguments, then `clipvault_run` |
 | `tests/test_store.c` | Store, de-duplication, persistence, cap and clear — no window involved |
 | `build.bat` | Windows build: fetch CUI, configure, compile, test, optionally launch |
+| `tools/make_icon.py` | Draws the icon and writes `assets/clipvault.ico`, seven sizes in one file |
 
 A few decisions worth naming:
 
@@ -125,11 +126,15 @@ A few decisions worth naming:
 - **The 16 MB CJK font is read only when something needs it**: a Chinese interface, or a
   clip that actually holds CJK, kana or Hangul. `cv_text_has_cjk` answers that from the
   bytes, and an English vault of ASCII clips never opens the file.
+- **The icon is drawn, not exported.** `tools/make_icon.py` describes the mark as rounded
+  rectangles and samples every size from that description, so 16 px gets two thick lines
+  rather than three hairlines that would smear into a grey band. It is resource **1**,
+  because that is the number CUI's window class asks Windows for; `docs/icon.png` is the
+  same drawing at 256 px.
 
 The interface follows CUI's design rules: neutral surfaces, hairlines instead of shadows,
 the accent spent on the selected row and the one primary button, 4 pt spacing, one motion
 curve.
-
 ## Tests
 
 ```sh

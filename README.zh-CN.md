@@ -4,7 +4,7 @@
 
 一个 Windows 剪贴板保管箱，用 [CUI](https://yappologistic.github.io/CUI/) 重写：
 想法和原来的 WPF 版一样，代码换成 C99，界面由 CUI 自带的渲染器绘制。
-整个程序——窗口、字体、每一个控件、两套语言——是一个 **438 KB** 的可执行文件，
+整个程序——窗口、字体、图标、每一个控件、两套语言——是一个 **480 KB** 的可执行文件，
 零运行时、零依赖。界面由 CPU 绘制，私有内存稳定在 **20 MB** 上下，工作集 32 MB。
 
 ![ClipVault，深色](docs/shot-dark.png)
@@ -91,6 +91,7 @@ cmake --build build --config Release
 | `src/main.c` | 解析参数，然后调 `clipvault_run` |
 | `tests/test_store.c` | 存储、去重、持久化、上限、清空——不涉及窗口 |
 | `build.bat` | Windows 上的构建：拉 CUI、配置、编译、测试，可选直接启动 |
+| `tools/make_icon.py` | 画图标并写出 `assets/clipvault.ico`，七个尺寸装在一个文件里 |
 
 几处值得说明的取舍：
 
@@ -115,6 +116,10 @@ cmake --build build --config Release
   `CLIPVAULT_RENDERER=opengl` 可以切回 GPU。
 - **16 MB 的中文字体只按需读取**：界面是中文，或者收藏里真有中日韩字符时才打开。
   `cv_text_has_cjk` 直接从字节判断，纯英文的 ASCII 库从不碰这个文件。
+- **图标是画出来的，不是导出的。** `tools/make_icon.py` 用圆角矩形描述这个标记，每个尺寸
+  都从这份描述重新采样 —— 所以 16 px 上只有两条粗线，而不是三条会糊成灰带的细线。
+  资源编号是 **1**，因为 CUI 的窗口类就是按这个编号向 Windows 要图标的；
+  `docs/icon.png` 是同一份画法的 256 px 预览。
 
 界面遵循 CUI 的设计规则：中性底色、用细线代替阴影、强调色只花在选中行和一个主按钮上、
 4 pt 间距、一条缓动曲线。

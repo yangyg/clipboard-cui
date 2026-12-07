@@ -1,0 +1,4 @@
+/* ClipVault's icon as resource 1: CUI's Win32 backend loads its window class
+ * icon with LoadIconW(inst, MAKEINTRESOURCEW(1)), so the number matters.
+ * The .ico itself is drawn by tools/make_icon.py. */
+1 ICON "..\\assets\\clipvault.ico"

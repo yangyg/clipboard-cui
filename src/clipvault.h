@@ -120,6 +120,9 @@ const char *cv_data_dir(bool demo);   /* created on first call */
 void cv_open_path(const char *path);  /* file, folder or URL in its default app */
 void cv_ensure_dir(const char *path);
 int cv_system_lang(void);             /* 1 when the system UI is Chinese, else 0 */
+/* Gives this process's windows the icon at their own size: the class icon in
+ * the resource is one frame, so Windows would scale it down for the taskbar. */
+void cv_set_window_icon(void);
 
 /* --- entry point (app.c) --------------------------------------------- */
 

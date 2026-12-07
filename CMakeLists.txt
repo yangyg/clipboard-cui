@@ -25,6 +25,10 @@ endif()
 if(MSVC)
     # the sources are UTF-8: the UI uses · and ×, and the sample clips are Chinese
     target_compile_options(clipvault PRIVATE /utf-8)
+    # the icon: one resource, id 1, which CUI's Win32 backend loads as the
+    # window class icon (see src/clipvault.rc and tools/make_icon.py)
+    enable_language(RC)
+    target_sources(clipvault PRIVATE src/clipvault.rc)
 endif()
 cui_app_target(clipvault)
 set_target_properties(clipvault PROPERTIES OUTPUT_NAME "ClipVault")

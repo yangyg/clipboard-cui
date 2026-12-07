@@ -59,6 +59,31 @@ int cv_system_lang(void) {
     return PRIMARYLANGID(id) == LANG_CHINESE ? 1 : 0;
 }
 
+/* --- the window icon -------------------------------------------------- */
+
+/* The class icon is one frame at the system's large size, so the taskbar would
+ * show a 32 px icon squeezed into 16. Setting ICON_SMALL with a frame drawn at
+ * the small size is what keeps it sharp; both come from resource 1. */
+static BOOL CALLBACK set_icon_on_window(HWND hwnd, LPARAM inst_raw) {
+    DWORD pid = 0;
+    GetWindowThreadProcessId(hwnd, &pid);
+    if (pid != GetCurrentProcessId()) return TRUE;   /* another instance */
+    HINSTANCE inst = (HINSTANCE)inst_raw;
+    HICON big = (HICON)LoadImageW(inst, MAKEINTRESOURCEW(1), IMAGE_ICON,
+                                  GetSystemMetrics(SM_CXICON), GetSystemMetrics(SM_CYICON),
+                                  LR_DEFAULTCOLOR);
+    HICON small = (HICON)LoadImageW(inst, MAKEINTRESOURCEW(1), IMAGE_ICON,
+                                    GetSystemMetrics(SM_CXSMICON), GetSystemMetrics(SM_CYSMICON),
+                                    LR_DEFAULTCOLOR);
+    if (big) SendMessageW(hwnd, WM_SETICON, ICON_BIG, (LPARAM)big);
+    if (small) SendMessageW(hwnd, WM_SETICON, ICON_SMALL, (LPARAM)small);
+    return TRUE;   /* keep going: a second instance would be a second process */
+}
+
+void cv_set_window_icon(void) {
+    EnumWindows(set_icon_on_window, (LPARAM)GetModuleHandleW(NULL));
+}
+
 const char *cv_data_dir(bool demo) {
     static char out[768];
     static bool ready;

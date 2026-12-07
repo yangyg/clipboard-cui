@@ -79,6 +79,7 @@ typedef struct cv_app {
     int cjk_scanned;       /* store count the scan below last looked at */
     bool cjk_in_store;     /* ... and whether it found a CJK character */
     bool confirm_keep_pinned;
+    bool icon_set;         /* the window's icons, done on the first frame */
 
     /* the open clip's body, laid out so the mouse can select it */
     cv_text_view tv;
@@ -1215,6 +1216,10 @@ void cv_app_frame(cui_ctx *ui, void *user) {
     a->mouse_down = down;
     a->tv.hovered = false; /* the preview sets it again when it draws the body */
     ensure_cjk_font(ui, a);
+    if (!a->icon_set) {    /* the window exists by the first frame, not before */
+        a->icon_set = true;
+        cv_set_window_icon();
+    }
 
     /* When the newest clip is the open one, a fresh copy takes its place:
      * what you just copied is what you are looking at. */
